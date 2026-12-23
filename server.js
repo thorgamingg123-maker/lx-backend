@@ -18,15 +18,20 @@ app.get('/health', (req, res) => {
 
 app.post('/api/voice/token', async (req, res) => {
   try {
+    const { LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET } = process.env;
+    if (!LIVEKIT_URL || !LIVEKIT_API_KEY || !LIVEKIT_API_SECRET) {
+      return res.status(500).json({ error: 'Missing LiveKit environment variables' });
+    }
+
     const { roomName, room, identity, participantName, name } = req.body || {};
     const targetRoom = roomName || room || 'voice-lobby';
     const userIdentity = identity || participantName || name || `user-${Date.now()}`;
 
-    const at = new AccessToken(
-      process.env.LIVEKIT_API_KEY,
-      process.env.LIVEKIT_API_SECRET,
-      { identity: String(userIdentity), name: String(participantName || userIdentity) }
-    );
+    const at = new AccessToken(LIVEKIT_API_KEY, LIVEKIT_API_SECRET, {
+      identity: String(userIdentity),
+      name: String(participantName || name || userIdentity),
+    });
+
     at.addGrant({
       roomJoin: true,
       room: String(targetRoom),
@@ -35,15 +40,39 @@ app.post('/api/voice/token', async (req, res) => {
     });
 
     const token = await at.toJwt();
-    res.json({
+    return res.json({
       token,
-      url: process.env.LIVEKIT_URL,
+      url: LIVEKIT_URL,
       room: targetRoom,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'Token generation failed' });
+    console.error('Token generation error:', err);
+    return res.status(500).json({ error: err.message || 'Token generation failed' });
   }
 });
 
+app.post('/api/lx/cosmetics/equip', (req, res) => {
+  const { itemId, slot, category, equipped } = req.body || {};
+  if (!itemId) {
+    return res.status(400).json({ ok: false, error: 'itemId is required' });
+  }
+  return res.json({
+    ok: true,
+    itemId,
+    slot: slot || category || null,
+    equipped: equipped !== false,
+  });
+});
+
+process.on('unhandledRejection', (err) => {
+  console.error('Unhandled rejection:', err);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught exception:', err);
+});
+
 const port = process.env.PORT || 10000;
-app.listen(port, () => console.log(`Listening on ${port}`));
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Listening on ${port}`);
+});
